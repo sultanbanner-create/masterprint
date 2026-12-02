@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Долги и платежи</title>
+<meta name="description" content="Учёт долгов и ежемесячных платежей с напоминанием за 5 дней">
+<meta name="theme-color" content="#bfe3ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12303c" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="boot" class="boot">Загрузка…</div>
+
+<!-- Первое подключение к Supabase -->
+<main id="setup" class="gate" hidden>
+  <div class="gate-card">
+    <svg class="gate-art" viewBox="0 0 320 70" aria-hidden="true">
+      <rect x="150" y="26" width="120" height="18" rx="9" class="g-zone"/>
+      <line x1="12" y1="35" x2="308" y2="35" class="g-line"/>
+      <circle cx="40" cy="35" r="9" class="g-paid"/><circle cx="110" cy="35" r="9" class="g-paid"/>
+      <line x1="150" y1="8" x2="150" y2="62" class="g-today"/>
+      <circle cx="250" cy="35" r="10" class="g-soon"/><circle cx="296" cy="35" r="8" class="g-later"/>
+    </svg>
+    <h1>Подключите базу Supabase</h1>
+    <p>Один раз вставьте адрес проекта и публичный ключ. Где взять: Supabase → ваш проект → <b>Project Settings → API</b>.</p>
+    <form id="setupForm" novalidate>
+      <label>Project URL
+        <input name="url" type="url" required placeholder="https://abcd1234.supabase.co" autocomplete="off" spellcheck="false">
+      </label>
+      <label>Публичный ключ (anon или publishable)
+        <input name="key" required placeholder="eyJhbGciOi… или sb_publishable_…" autocomplete="off" spellcheck="false">
+      </label>
+      <p class="err" role="alert"></p>
+      <button class="btn primary wide" type="submit">Подключить</button>
+    </form>
+    <p class="muted small">Ключи сохранятся только в этом браузере. Чтобы не вводить их на каждом устройстве, впишите их в файл <code>config.js</code>.</p>
+  </div>
+</main>
+
+<!-- Вход -->
+<main id="auth" class="gate" hidden>
+  <div class="gate-card">
+    <svg class="gate-art" viewBox="0 0 320 70" aria-hidden="true">
+      <rect x="150" y="26" width="120" height="18" rx="9" class="g-zone"/>
+      <line x1="12" y1="35" x2="308" y2="35" class="g-line"/>
+      <circle cx="40" cy="35" r="9" class="g-paid"/><circle cx="110" cy="35" r="9" class="g-paid"/>
+      <line x1="150" y1="8" x2="150" y2="62" class="g-today"/>
+      <circle cx="250" cy="35" r="10" class="g-soon"/><circle cx="296" cy="35" r="8" class="g-later"/>
+    </svg>
+    <h1 id="authTitle">Вход</h1>
+    <p>Все долги и платежи хранятся в вашей базе и видны на любом устройстве после входа.</p>
+    <form id="authForm" novalidate>
+      <label>Email
+        <input name="email" type="email" required autocomplete="email" inputmode="email">
+      </label>
+      <label>Пароль
+        <input name="password" type="password" required minlength="6" autocomplete="current-password">
+      </label>
+      <p class="err" role="alert"></p>
+      <p class="ok-msg" role="status"></p>
+      <button class="btn primary wide" type="submit" id="authSubmit">Войти</button>
+      <button class="btn link wide" type="button" id="authToggle">Нет аккаунта? Зарегистрироваться</button>
+    </form>
+    <button class="btn link small" type="button" id="resetCfg" hidden>Подключить другую базу</button>
+  </div>
+</main>
+
+<!-- Приложение -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="wrap">
+      <div class="top-row">
+        <div>
+          <h1>Долги и платежи</h1>
+          <p class="who" id="who"></p>
+        </div>
+        <div class="top-actions">
+          <button class="btn primary" id="addBtn" type="button">+ Добавить долг</button>
+          <button class="btn ghost" id="settingsBtn" type="button">Настройки</button>
+        </div>
+      </div>
+
+      <div class="month-nav">
+        <button class="btn icon" id="prevMonth" type="button" aria-label="Предыдущий месяц">‹</button>
+        <h2 id="monthTitle" aria-live="polite"></h2>
+        <button class="btn icon" id="nextMonth" type="button" aria-label="Следующий месяц">›</button>
+        <button class="btn link" id="thisMonth" type="button" hidden>к текущему месяцу</button>
+      </div>
+
+      <div class="figures" id="figures"></div>
+      <div class="route" id="route"></div>
+      <p class="legend" aria-hidden="true">
+        <span><i class="lg st-paid"></i>оплачено</span>
+        <span><i class="lg st-soon"></i>скоро, ≤ 5 дней</span>
+        <span><i class="lg st-overdue"></i>просрочено</span>
+        <span><i class="lg st-later"></i>позже</span>
+      </p>
+    </div>
+  </header>
+
+  <section class="alerts" id="alerts" hidden aria-label="Напоминания"></section>
+
+  <div class="wrap cols">
+    <section class="plan" aria-labelledby="planTitle">
+      <h2 id="planTitle">Платежи на месяц</h2>
+      <div id="plan"></div>
+    </section>
+
+    <section class="debts" aria-labelledby="debtsTitle">
+      <div class="sec-head">
+        <h2 id="debtsTitle">Мои долги</h2>
+        <div class="tabs" role="tablist" id="tabs">
+          <button role="tab" type="button" data-tab="active" aria-selected="true">Активные</button>
+          <button role="tab" type="button" data-tab="closed" aria-selected="false">Закрытые</button>
+        </div>
+      </div>
+      <div id="debtList"></div>
+    </section>
+  </div>
+
+  <button class="fab" id="fab" type="button" aria-label="Добавить долг">+</button>
+</div>
+
+<!-- Долг: добавить / изменить -->
+<dialog id="debtDlg" aria-labelledby="debtDlgTitle">
+  <form id="debtForm" novalidate>
+    <h2 id="debtDlgTitle">Новый долг</h2>
+    <label>Кому должен / название
+      <input name="title" required maxlength="120" placeholder="Например: Кредит в банке, Алишер, Аренда цеха">
+    </label>
+    <label>Для чего
+      <input name="purpose" maxlength="500" placeholder="Например: телефон, ремонт, материалы">
+    </label>
+    <fieldset class="seg">
+      <legend>Как платить</legend>
+      <label><input type="radio" name="kind" value="monthly" checked><span>Каждый месяц</span></label>
+      <label><input type="radio" name="kind" value="once"><span>Один раз</span></label>
+    </fieldset>
+    <div class="grid2">
+      <label>Валюта
+        <select name="currency">
+          <option value="UZS">сум</option>
+          <option value="USD">$ доллар</option>
+          <option value="RUB">₽ рубль</option>
+          <option value="EUR">€ евро</option>
+        </select>
+      </label>
+      <label><span data-when="monthly">Вся сумма долга</span><span data-when="once">Сумма долга</span>
+        <input name="total_amount" class="money" inputmode="decimal" autocomplete="off" placeholder="0">
+      </label>
+    </div>
+    <div class="grid2" data-when="monthly">
+      <label>Платёж в месяц
+        <input name="monthly_amount" class="money" inputmode="decimal" autocomplete="off">
+      </label>
+      <label>Число месяца
+        <input name="due_day" type="number" min="1" max="31" inputmode="numeric" placeholder="1–31">
+      </label>
+    </div>
+    <div class="grid2" data-when="monthly">
+      <label>Платить начиная с
+        <input name="start_date" type="date">
+      </label>
+      <label>Последний платёж <small>(если известен)</small>
+        <input name="end_date" type="date">
+      </label>
+    </div>
+    <label data-when="once">Вернуть до
+      <input name="due_date" type="date">
+    </label>
+    <p class="hint" data-when="monthly">Не знаете всю сумму или это постоянный платёж (аренда, интернет, садик) — оставьте «Вся сумма долга» пустой.</p>
+    <label data-new>Уже выплачено раньше <small>(необязательно)</small>
+      <input name="paid_before" class="money" inputmode="decimal" autocomplete="off" placeholder="0">
+    </label>
+    <label>Заметка
+      <textarea name="note" rows="2" maxlength="1000"></textarea>
+    </label>
+    <label class="check" data-edit><input type="checkbox" name="archived"> Долг закрыт — убрать в архив</label>
+    <p class="err" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn ghost" type="button" data-close>Отмена</button>
+      <button class="btn primary" type="submit">Сохранить</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Оплата -->
+<dialog id="payDlg" aria-labelledby="payDlgTitle">
+  <form id="payForm" novalidate>
+    <h2 id="payDlgTitle">Отметить оплату</h2>
+    <p class="pay-what" id="payWhat"></p>
+    <label>Сумма
+      <input name="amount" class="money" inputmode="decimal" required autocomplete="off">
+    </label>
+    <div class="grid2">
+      <label>Дата оплаты
+        <input name="paid_on" type="date" required>
+      </label>
+      <label id="payPeriodWrap">За какой месяц
+        <select name="period"></select>
+      </label>
+    </div>
+    <p class="err" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn ghost" type="button" data-close>Отмена</button>
+      <button class="btn primary" type="submit">Сохранить оплату</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Настройки -->
+<dialog id="setDlg" aria-labelledby="setDlgTitle">
+  <div class="set">
+    <h2 id="setDlgTitle">Настройки и напоминания</h2>
+
+    <section>
+      <h3>Уведомления на этом устройстве</h3>
+      <p class="muted" id="notifState"></p>
+      <button class="btn primary" type="button" id="notifBtn">Включить уведомления</button>
+      <p class="hint">Приходят за 5 дней, в день платежа и при просрочке — когда сайт открыт. На Android установите сайт как приложение (меню браузера → «Установить»), тогда Chrome сможет проверять платежи и в фоне. На iPhone: «Поделиться» → «На экран Домой», затем откройте с иконки.</p>
+    </section>
+
+    <section>
+      <h3>Календарь телефона</h3>
+      <p class="muted">Все платежи на 12 месяцев вперёд с напоминанием за 5 дней в 9:00 и в день оплаты. Работает, даже когда сайт закрыт.</p>
+      <button class="btn ghost" type="button" id="icsBtn">Скачать календарь (.ics)</button>
+    </section>
+
+    <section>
+      <h3>Telegram</h3>
+      <p class="muted">Бот напишет вам за 5 дней до платежа. Сначала один раз выполните файл <code>supabase/telegram.sql</code> — инструкция в README.</p>
+      <form id="tgForm" novalidate class="inline-form">
+        <label>Ваш chat ID <small>(узнать у @userinfobot)</small>
+          <input name="chat" inputmode="numeric" autocomplete="off" placeholder="например 123456789">
+        </label>
+        <button class="btn ghost" type="submit">Сохранить</button>
+      </form>
+      <p class="err" id="tgErr" role="alert"></p>
+    </section>
+
+    <section>
+      <h3>Аккаунт</h3>
+      <p class="muted" id="acctInfo"></p>
+      <div class="row-btns">
+        <button class="btn ghost" type="button" id="logoutBtn">Выйти</button>
+        <button class="btn link" type="button" id="unlinkBtn" hidden>Подключить другую базу</button>
+      </div>
+    </section>
+
+    <div class="dlg-actions">
+      <button class="btn primary" type="button" data-close>Готово</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Подтверждение -->
+<dialog id="askDlg" class="small-dlg">
+  <form method="dialog">
+    <p id="askText"></p>
+    <div class="dlg-actions">
+      <button class="btn ghost" value="cancel">Отмена</button>
+      <button class="btn danger" value="ok" id="askOk">Удалить</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+</body>
+</html>
