@@ -8,30 +8,13 @@
 --   2) Откройте своего бота и нажмите «Start» (иначе бот не сможет вам писать).
 --   3) Узнайте свой chat ID у @userinfobot и впишите его на сайте:
 --      «Настройки» → «Telegram».
---   4) Ниже в строке vault.create_secret замените ВАШ_ТОКЕН_БОТА на токен.
---  Потом: Supabase → SQL Editor → вставить весь файл → Run.
+--   4) Выполните ЧАСТЬ 1 (весь файл до «ЧАСТЬ 2») в Supabase → SQL Editor.
+--   5) ЧАСТЬ 2: замените ВАШ_ТОКЕН_БОТА на токен и выполните только её.
 -- =====================================================================
 
-create extension if not exists pg_net;
+-- ===================== ЧАСТЬ 1: функции и расписание =====================
+create extension if not exists pg_net with schema extensions;
 create extension if not exists pg_cron;
-
--- Токен бота хранится в зашифрованном хранилище Supabase Vault.
--- Повторный запуск обновит токен.
-do $$
-declare
-  new_token text := 'ВАШ_ТОКЕН_БОТА';
-  existing uuid;
-begin
-  if new_token = 'ВАШ_ТОКЕН_БОТА' then
-    raise exception 'Замените ВАШ_ТОКЕН_БОТА на токен от @BotFather';
-  end if;
-  select id into existing from vault.secrets where name = 'telegram_bot_token';
-  if existing is null then
-    perform vault.create_secret(new_token, 'telegram_bot_token');
-  else
-    perform vault.update_secret(existing, new_token);
-  end if;
-end $$;
 
 -- Отдельная схема, которую не видно через API сайта.
 create schema if not exists private;
@@ -147,3 +130,22 @@ select cron.schedule('dolgi-telegram-5d', '0 4 * * *', $$select private.send_tel
 
 -- Проверка прямо сейчас (пришлёт сообщение, если через 5 дней есть платёж):
 -- select private.send_telegram_reminders(5);
+
+-- ===================== ЧАСТЬ 2: токен бота =====================
+-- Выполняйте отдельно, вставив свой токен. Повторный запуск обновит токен.
+-- Токен хранится в зашифрованном хранилище Supabase Vault.
+do $$
+declare
+  new_token text := 'ВАШ_ТОКЕН_БОТА';
+  existing uuid;
+begin
+  if new_token = 'ВАШ_ТОКЕН_БОТА' then
+    raise exception 'Замените ВАШ_ТОКЕН_БОТА на токен от @BotFather';
+  end if;
+  select id into existing from vault.secrets where name = 'telegram_bot_token';
+  if existing is null then
+    perform vault.create_secret(new_token, 'telegram_bot_token');
+  else
+    perform vault.update_secret(existing, new_token);
+  end if;
+end $$;
