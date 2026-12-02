@@ -4,6 +4,6 @@
 // Публичный ключ (anon / publishable) можно хранить в коде: чужие данные
 // защищены входом по паролю и правилами доступа из supabase/schema.sql.
 window.DOLGI_CONFIG = {
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: ''
+  SUPABASE_URL: 'https://zklicdaylojjkgwvqoyp.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_2fmYGEt-vmZ-RsmADiTaZg_d__q8qMg'
 };
